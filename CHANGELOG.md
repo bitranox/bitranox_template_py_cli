@@ -6,6 +6,8 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-12
+
 ### Changed
 
 - `--set` values are parsed with pydantic-core (`pydantic_core.from_json`, through the existing
