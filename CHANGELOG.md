@@ -6,6 +6,16 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
 
+### Changed
+
+- `--set` values are parsed with pydantic-core (`pydantic_core.from_json`, through the existing
+  `pydantic` dependency) on every interpreter, free-threaded 3.14t and 3.15t included. orjson is
+  no longer a dependency and the `orjson` extra is gone: orjson ships no free-threaded build and
+  carries four unpatched advisories (PYSEC-2026-4403 to 4406). `NaN`, `Infinity` and a number
+  that overflows a float are still refused, so such a value stays the string typed; so do a lone
+  surrogate escape and nesting deeper than 200 levels. A large integer keeps its exact value.
+- `stdlib_json_loads` and `select_json_loads` are replaced by `json_loads`.
+
 ## [2.4.5] - 2026-11-18
 
 ### Added
