@@ -6,6 +6,13 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
 
+### Fixed
+
+- A `--set` value holding a byte that is not valid UTF-8 (on POSIX it reaches Python as a lone
+  surrogate) is again kept as the text given. 2.5.0 handed such text to pydantic-core, which raised
+  `TypeError`, and the command failed with exit 22. The text is encoded before parsing, so the
+  byte is refused like any other value that is not JSON.
+
 ## [2.5.0] - 2026-12-12
 
 ### Changed
