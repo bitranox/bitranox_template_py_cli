@@ -11,6 +11,7 @@
 [![codecov](https://codecov.io/gh/bitranox/bitranox_template_py_cli/graph/badge.svg?token=UFBaUDIgRk)](https://codecov.io/gh/bitranox/bitranox_template_py_cli)
 [![Maintainability](https://qlty.sh/badges/041ba2c1-37d6-40bb-85a0-ec5a8a0aca0c/maintainability.svg)](https://qlty.sh/gh/bitranox/projects/bitranox_template_py_cli)
 [![security: bandit](https://img.shields.io/badge/security-bandit-yellow.svg)](https://github.com/PyCQA/bandit)
+[![Ask DeepWiki](https://img.shields.io/badge/Ask-DeepWiki-blue.svg)](https://deepwiki.com/bitranox/bitranox_template_py_cli)
 
 
 `bitranox_template_py_cli` is a template CLI application demonstrating configuration management and structured logging. It showcases rich-click for ergonomics and lib_cli_exit_tools for exits, providing a solid foundation for building CLI applications.
@@ -420,3 +421,7 @@ send_notification(
 - [Changelog](CHANGELOG.md)
 - [Module Reference](docs/systemdesign/module_reference.md)
 - [License](LICENSE)
+
+Explore the code: [architecture diagram](https://gitdiagram.com/bitranox/bitranox_template_py_cli) (GitDiagram),
+[ask questions about it](https://deepwiki.com/bitranox/bitranox_template_py_cli) (DeepWiki). Both are made by AI of third
+parties and may contain errors.
