@@ -9,11 +9,12 @@ Contents:
 
 from __future__ import annotations
 
+import dataclasses
+import signal
 import sys
 import threading
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
-import click
 import lib_cli_exit_tools
 import lib_log_rich.runtime
 
@@ -22,10 +23,10 @@ from bitranox_template_py_cli import __init__conf__
 from . import safe_console
 from .constants import TRACEBACK_SUMMARY_LIMIT, TRACEBACK_VERBOSE_LIMIT
 from .context import (
-    apply_traceback_preferences,
     restore_traceback_state,
     snapshot_traceback_state,
 )
+from .exit_codes import ExitCode
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -33,8 +34,96 @@ if TYPE_CHECKING:
     from bitranox_template_py_cli.composition import AppServices
 
 
+class _StoppedBySignal(BaseException):
+    """A signal told the program to stop.
+
+    Not an ``Exception`` on purpose: a command that reports every failure it meets
+    (``except Exception``) would report the stop as such a failure and go on.
+    """
+
+
+class _Interrupted(_StoppedBySignal):
+    """Ctrl-C (SIGINT)."""
+
+
+class _Terminated(_StoppedBySignal):
+    """SIGTERM."""
+
+
+class _HungUp(_StoppedBySignal):
+    """SIGHUP: the terminal was closed or the connection to it was lost."""
+
+
+class _Broken(_StoppedBySignal):
+    """Ctrl-Break on Windows (SIGBREAK)."""
+
+
+_STOPS: Final[dict[type[BaseException], type[_StoppedBySignal]]] = {
+    lib_cli_exit_tools.SigIntInterrupt: _Interrupted,
+    lib_cli_exit_tools.SigTermInterrupt: _Terminated,
+    lib_cli_exit_tools.SigBreakInterrupt: _Broken,
+}
+
+
+def _signal_specs() -> list[lib_cli_exit_tools.SignalSpec]:
+    """Return what each signal to stop leads to.
+
+    A signal the caller had ignored stays ignored: a shell starts ``cmd &`` in a script with
+    SIGINT ignored, because Ctrl-C is then meant for the script and not for that command, and
+    ``nohup`` starts one with SIGHUP ignored.
+    """
+    specs = [
+        dataclasses.replace(spec, exception=_STOPS.get(spec.exception, spec.exception))
+        for spec in lib_cli_exit_tools.default_signal_specs()
+    ]
+    # Not among the library's defaults, and Windows has no such signal.
+    hangup: int | None = getattr(signal, "SIGHUP", None)
+    if hangup is not None:
+        specs.append(
+            lib_cli_exit_tools.SignalSpec(
+                signum=hangup, exception=_HungUp, message="Terminated (SIGHUP).", exit_code=ExitCode.SIGNAL_HUP
+            )
+        )
+    return [spec for spec in specs if signal.getsignal(spec.signum) != signal.SIG_IGN]
+
+
+class _CommandWithServices:
+    """The command tree as ``lib_cli_exit_tools`` runs it, with the services as click's ``obj``.
+
+    The library's runner has no parameter for ``obj``.
+    """
+
+    def __init__(self, services_factory: Callable[[], AppServices]) -> None:
+        self._services_factory = services_factory
+
+    def main(
+        self,
+        args: Sequence[str] | None = None,
+        prog_name: str | None = None,
+        complete_var: str | None = None,
+        standalone_mode: bool = True,
+        **extra: object,
+    ) -> object:
+        """Run the command tree and return click's result: the code of ``ctx.exit()``, or None."""
+        from .root import cli  # noqa: PLC0415 - deferred: lazy-loads the command tree so importing main stays cheap
+
+        try:
+            return cli.main(
+                args=args,
+                prog_name=prog_name,
+                complete_var=complete_var,
+                standalone_mode=standalone_mode,
+                obj=self._services_factory,
+                **extra,
+            )
+        finally:
+            # Here and not in main(): the runner flushes the standard streams after this returns, and a
+            # log line written later would meet a gone reader in the interpreter's own exit flush.
+            _shutdown_logging()
+
+
 def _run_cli(argv: Sequence[str] | None, *, services_factory: Callable[[], AppServices]) -> int:
-    """Execute the CLI with exception handling.
+    """Execute the CLI with the shared signal, broken-pipe and exception handling.
 
     Args:
         argv: Optional sequence of CLI arguments. None uses sys.argv.
@@ -43,38 +132,18 @@ def _run_cli(argv: Sequence[str] | None, *, services_factory: Callable[[], AppSe
     Returns:
         Exit code produced by the command.
     """
-    from .root import cli  # noqa: PLC0415 - deferred: lazy-loads the command tree so importing main stays cheap
-
-    # Use Click's native invocation with obj parameter since lib_cli_exit_tools.run_cli
-    # doesn't support passing obj. We replicate its behavior while adding obj support.
-    args = list(argv) if argv is not None else sys.argv[1:]
-
-    try:
-        # cli is a rich_click group whose own main() reimplements click's Command.main().
-        # Under standalone_mode=False it catches the click.exceptions.Exit that ctx.exit()
-        # raises and RETURNS its exit code, and it returns a callback's plain return value the
-        # same way, so the exit code arrives here as a return value and never as an Exit.
-        # Commands therefore exit through ctx.exit() and never raise a bare SystemExit, which
-        # would fall into the catch-all branch below and print as "SystemExit: N".
-        exit_code = cli.main(
-            args=args,
+    with lib_cli_exit_tools.cli_session(
+        summary_limit=TRACEBACK_SUMMARY_LIMIT, verbose_limit=TRACEBACK_VERBOSE_LIMIT, restore=False
+    ) as run:
+        return run(
+            _CommandWithServices(services_factory),
+            # Never None: click then reads sys.argv itself and expands wildcards in it on Windows.
+            argv=list(argv) if argv is not None else sys.argv[1:],
             prog_name=__init__conf__.shell_command,
-            obj=services_factory,
-            standalone_mode=False,
+            signal_specs=_signal_specs(),
+            # Python lets only the main thread set signal handlers.
+            install_signals=threading.current_thread() is threading.main_thread(),
         )
-        return exit_code if isinstance(exit_code, int) else 0
-    except click.ClickException as exc:
-        exc.show()
-        return exc.exit_code
-    except BaseException as exc:
-        # Catch BaseException (not just Exception) to handle SystemExit, KeyboardInterrupt,
-        # and all errors at the CLI boundary. This ensures consistent error formatting via
-        # lib_cli_exit_tools regardless of exception type. Intentional, not a bug.
-        tracebacks_enabled = bool(getattr(lib_cli_exit_tools.config, "traceback", False))
-        apply_traceback_preferences(tracebacks_enabled)
-        length_limit = TRACEBACK_VERBOSE_LIMIT if tracebacks_enabled else TRACEBACK_SUMMARY_LIMIT
-        lib_cli_exit_tools.print_exception_message(trace_back=tracebacks_enabled, length_limit=length_limit)
-        return lib_cli_exit_tools.get_system_exit_code(exc)
 
 
 def main(
@@ -115,20 +184,19 @@ def main(
     finally:
         if restore_traceback:
             restore_traceback_state(previous_state)
-        # Only shutdown logging from main thread to avoid killing logging for other threads.
-        is_main_thread = threading.current_thread() is threading.main_thread()
-        if is_main_thread and lib_log_rich.runtime.is_initialised():
-            _shutdown_logging()
 
 
 def _shutdown_logging() -> None:
     """Stop the logging runtime without letting a teardown failure replace the command's result.
 
-    An exception raised in ``main``'s ``finally`` discards the exit code the command
-    returned: a slow log sink (an unreachable Graylog) used to end a finished command
+    Only the main thread stops it, so that a run in another thread does not end the logging of
+    the rest of the program. An exception raised in the caller's ``finally`` would discard the
+    exit code the command returned: a slow log sink (an unreachable Graylog) used to end a finished command
     in a ``RuntimeError`` traceback instead. Logging is gone at this point, so the
     warning goes straight to stderr.
     """
+    if threading.current_thread() is not threading.main_thread() or not lib_log_rich.runtime.is_initialised():
+        return
     try:
         lib_log_rich.runtime.shutdown()
     except Exception as exc:

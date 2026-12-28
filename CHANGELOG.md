@@ -6,6 +6,17 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
 
+### Fixed
+
+- Ctrl-C ends a command with exit code 130 and the line "Aborted (SIGINT)."; it ended with 1 and "Abort:".
+- SIGTERM, a closed terminal (SIGHUP), and Ctrl-Break on Windows no longer skip a command's own
+  clean-up (`finally` and `with` blocks), so a temporary or half-written file is removed. The exit
+  codes are 143, 129 and 149. A signal the caller had set to be ignored stays ignored, so `nohup`
+  works as before.
+- A reader that closes the output pipe early (`info | head -1`) ends the command quietly with 141. It
+  printed a broken-pipe error and ended with 120 or 1, and `config-deploy` and
+  `config-generate-examples` reported their finished work as failed.
+
 ### Changed
 
 - Runtime floor raised: `lib_layered_config>=9.2.1`.

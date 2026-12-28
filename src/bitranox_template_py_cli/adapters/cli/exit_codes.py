@@ -5,9 +5,9 @@ command carries a meaningful, grep-friendly integer instead of a bare ``1``.
 Commands exit through click's ``Exit`` (what ``ctx.exit()`` raises), never a bare
 ``SystemExit``; ``adapters/cli/main.py`` turns it into the process exit code.
 
-Signal codes (130, 141, 143) are informational constants only - the application
-never exits with these values itself; ``lib_cli_exit_tools`` handles
-signal-to-exit-code translation automatically.
+No command exits with a signal code (130, 141, 143, 149) itself: ``adapters/cli/main.py`` runs
+the commands through ``lib_cli_exit_tools``, which turns a signal, or a reader that closed the
+output pipe, into that code.
 
 Contents:
     * :class:`ExitCode` - IntEnum of all exit codes used by this application.
@@ -31,7 +31,7 @@ class ExitCode(IntEnum):
       btx_lib_mail's security checks reject
     * 78: EX_CONFIG (sysexits.h)
     * 110: ETIMEDOUT
-    * 128+N: signal N (informational only)
+    * 128+N: ended by signal N (149 is Ctrl-Break on Windows)
 
     Example:
         >>> ExitCode.SUCCESS
@@ -49,9 +49,11 @@ class ExitCode(IntEnum):
     ATTACHMENT_REFUSED = 77
     CONFIG_ERROR = 78
     TIMEOUT = 110
+    SIGNAL_HUP = 129
     SIGNAL_INT = 130
     BROKEN_PIPE = 141
     SIGNAL_TERM = 143
+    SIGNAL_BREAK = 149
 
 
 __all__ = ["ExitCode"]

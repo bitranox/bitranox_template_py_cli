@@ -151,9 +151,11 @@ POSIX-conventional exit codes defined in `adapters/cli/exit_codes.py`:
 | 77   | `ATTACHMENT_REFUSED` | Attachment refused by btx_lib_mail's security checks (blocked extension or directory, symlink, size, ...)              |
 | 78   | `CONFIG_ERROR`       | Configuration missing, not loadable or invalid                                                                         |
 | 110  | `TIMEOUT`            | Operation timed out                                                                                                    |
+| 129  | `SIGNAL_HUP`         | Hangup (SIGHUP): the terminal was closed or the connection to it was lost                                              |
 | 130  | `SIGNAL_INT`         | Interrupted (SIGINT/Ctrl+C)                                                                                            |
 | 141  | `BROKEN_PIPE`        | Output pipe closed                                                                                                     |
 | 143  | `SIGNAL_TERM`        | Terminated (SIGTERM)                                                                                                   |
+| 149  | `SIGNAL_BREAK`       | Terminated (Ctrl-Break, Windows)                                                                                       |
 
 ---
 
