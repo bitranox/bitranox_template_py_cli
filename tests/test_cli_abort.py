@@ -48,6 +48,10 @@ def slow_deploy(**_):
         for _ in range(6000):
             time.sleep(0.05)
     finally:
+        # The test may send a second signal while this runs.
+        Path("cleaning").touch()
+        for _ in range(int(os.environ.get("CHILD_CLEANS_FOR", "0"))):
+            time.sleep(0.05)
         Path("cleaned").touch()
 
 
@@ -108,11 +112,11 @@ def _start_deploy(directory: Path, *, creationflags: int = 0, **environment: str
         )
 
 
-def _wait_until_started(process: subprocess.Popen[bytes], directory: Path) -> None:
+def _wait_until_started(process: subprocess.Popen[bytes], directory: Path, *, stage: str = "started") -> None:
     deadline = time.monotonic() + PATIENCE_SECONDS
-    while not (directory / "started").exists():
+    while not (directory / stage).exists():
         assert process.poll() is None, _stderr(directory)
-        assert time.monotonic() < deadline, "the deploy never started"
+        assert time.monotonic() < deadline, f"the deploy never came to {stage}"
         time.sleep(0.02)
 
 
@@ -182,6 +186,23 @@ def test_a_signal_the_caller_ignores_stays_ignored(tmp_path: Path, name: str) ->
     returncode, stderr = _finish(process, tmp_path)
 
     assert returncode == ExitCode.SIGNAL_TERM, stderr
+
+
+@pytest.mark.os_posix
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows cannot send these signals to a child process")
+@pytest.mark.parametrize(("second", "cleaned"), [("SIGHUP", True), ("SIGTERM", True), ("SIGINT", False)])
+def test_only_ctrl_c_breaks_off_the_clean_up(tmp_path: Path, second: str, cleaned: bool) -> None:
+    """A closed terminal often sends SIGHUP twice; Ctrl-C is the way out of a clean-up that hangs."""
+    process = _start_deploy(tmp_path, CHILD_CLEANS_FOR="20")
+    _wait_until_started(process, tmp_path)
+    process.send_signal(signal.Signals["SIGHUP"])
+    _wait_until_started(process, tmp_path, stage="cleaning")
+    process.send_signal(signal.Signals[second])
+
+    returncode, stderr = _finish(process, tmp_path)
+
+    expected = ExitCode.SIGNAL_HUP if cleaned else ExitCode.SIGNAL_INT
+    assert (returncode, (tmp_path / "cleaned").exists()) == (expected, cleaned), stderr
 
 
 @pytest.mark.os_agnostic

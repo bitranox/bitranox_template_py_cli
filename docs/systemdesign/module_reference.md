@@ -32,6 +32,7 @@ moves or removes a module, a CLI option or a public name.
   - `constants.py`  -  Shared constants
   - `safe_console.py`  -  Encode-safe terminal output; use `safe_console.echo` instead of `click.echo`
   - `exit_codes.py`  -  POSIX exit codes (ExitCode IntEnum)
+  - `stop_signals.py`  -  Ctrl-C, SIGTERM, SIGHUP and Ctrl-Break become an exception, so clean-up runs before the end
   - `context.py`  -  Click context helpers (`CLIContext`) and the traceback preference state
   - `config_load.py`  -  Configuration load for the CLI; records a load failure, `require_config` refuses with exit 78, `check_logging` checks the logging settings of a configuration reloaded by `config --profile`, refusing them as the root does
   - `root.py`  -  Root command group
@@ -80,6 +81,7 @@ moves or removes a module, a CLI option or a public name.
 - `tests/test_cli_email.py`  -  `send-email`, `send-notification`, SMTP and credential overrides
 - `tests/test_cli_email_config_errors.py`  -  An invalid `[email]` section or option value: one `Error:` line per problem
 - `tests/test_cli_env_file.py`  -  `--env-file` path passing, validation and value override
+- `tests/test_cli_abort.py`  -  How a run ends on a signal or when the reader of its output leaves
 - `tests/test_cli_exit_codes.py`  -  Exit codes through the CLI
 - `tests/test_cli_main_exit.py`  -  Exit codes and stderr through the real `main()` entry point
 - `tests/test_cli_overrides.py`  -  `--set` through the CLI
